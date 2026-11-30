@@ -18,7 +18,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          latest=$(gh release list --json tagName --limit 100 --jq '.[].tagName' | sort -V | tail -n1)
+          latest=$(gh release list -R "$GITHUB_REPOSITORY" --json tagName --limit 100 --jq '.[].tagName' | sort -V | tail -n1)
           tags=$(
             curl -fsSL 'https://code.forgejo.org/api/v1/repos/forgejo/runner/releases?limit=50' \
               | jq -r '.[] | select(.prerelease == false) | .tag_name' \
