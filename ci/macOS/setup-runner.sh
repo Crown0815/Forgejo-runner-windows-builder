@@ -16,4 +16,4 @@ EOF
 forgejo migrate --work-path "$work"
 forgejo forgejo-cli actions register --work-path "$work" --labels docker --name therunner --secret "$FORGEJO_RUNNER_SECRET"
 nohup forgejo web --work-path "$work" > "$work/forgejo.log" 2>&1 &
-curl --silent --show-error --retry 30 --retry-connrefused --output /dev/null "$FORGEJO_ROOT_URL"
+curl --silent --show-error --fail --retry 30 --retry-all-errors --retry-delay 5 --output /dev/null "$FORGEJO_ROOT_URL"  # empty replies happen while Forgejo is still starting

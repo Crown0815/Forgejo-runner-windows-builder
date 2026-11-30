@@ -14,7 +14,7 @@ docker run -d --name forgejo \
   -e FORGEJO__server__ROOT_URL="${FORGEJO_ROOT_URL}" \
   codeberg.org/forgejo/forgejo:11.0-rootless
 
-curl --silent --show-error --retry 30 --retry-connrefused --output /dev/null "${FORGEJO_ROOT_URL}"
+curl --silent --show-error --fail --retry 30 --retry-all-errors --retry-delay 5 --output /dev/null "${FORGEJO_ROOT_URL}"  # empty replies happen while Forgejo is still starting
 
 docker exec forgejo forgejo admin user create --admin --username admin_user --password admin_password --email root@example.com
 docker exec forgejo forgejo forgejo-cli actions register --labels docker --name therunner --secret "${FORGEJO_RUNNER_SECRET}"
