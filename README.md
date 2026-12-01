@@ -1,4 +1,4 @@
-# Forgejo-runner-windows-builder
+# Forgejo Runner Builder for Windows and macOS
 
 [![License](https://img.shields.io/github/license/Crown0815/Forgejo-runner-windows-builder)](https://github.com/Crown0815/Forgejo-runner-windows-builder/blob/main/LICENSE)
 [![Release](https://img.shields.io/github/v/release/Crown0815/Forgejo-runner-windows-builder)](https://github.com/Crown0815/Forgejo-runner-windows-builder/releases)
@@ -40,7 +40,7 @@ It is a build of the official [Forgejo Runner source code](https://code.forgejo.
 ### Key Features of the Forgejo Runner
 - **Scalability**: Multiple runners can be registered to a single Forgejo instance for distributed execution.
 - **Security**: Runs jobs in isolated contexts to prevent interference with the host system.
-- **Customization**: Supports custom labels for targeting specific runners (e.g., Windows-specific jobs).
+- **Customization**: Supports custom labels for targeting specific runners (e.g., Windows- or macOS-specific jobs).
 - **Integration**: Seamless compatibility with [Forgejo Actions](https://forgejo.org/docs/latest/user/actions/reference/) syntax, which is similar to [GitHub Actions](https://github.com/features/actions).
 
 ## Installation and Usage
@@ -52,12 +52,13 @@ It is a build of the official [Forgejo Runner source code](https://code.forgejo.
     - Follow the [official documentation](https://forgejo.org/docs/latest/admin/actions/runner-installation/) for runner configuration.
 
 3. **Configure as a Service** (Optional, for persistent operation):
-    - Use Windows Task Scheduler or a third-party tool to run the daemon as a background service.
+    - On Windows, use Task Scheduler or a third-party tool to run the daemon as a background service.
+    - On macOS, use a `launchd` agent or daemon.
 4. **Verify Registration**:
     - Return to your Forgejo instance's Actions settings to confirm the runner appears online and is available for jobs.
 
 5. **Running Workflows**:
-    - In your repository, create `.forgejo/workflows/your-workflow.yml` files defining jobs that target Windows (e.g., using `runs-on: [self-hosted, windows]` labels).
+    - In your repository, create `.forgejo/workflows/your-workflow.yml` files defining jobs that target Windows or macOS (e.g., using `runs-on: [self-hosted, windows]` or `runs-on: [self-hosted, macos]` labels).
     - Trigger a workflow (e.g., via push or manual dispatch) and monitor execution in the Actions tab.
 
 For additional configuration, such as enabling Docker support or custom environment variables, consult the [official documentation](https://forgejo.org/docs/latest/admin/actions/runner-installation/).
@@ -67,6 +68,7 @@ For additional configuration, such as enabling Docker support or custom environm
 - Check logs in the `--logdir` (if specified) for errors.
 - If registration fails, verify the token's validity and instance URL.
 - Windows-specific issues may involve antivirus software interfering with executables; add exceptions as needed.
+- On macOS, Gatekeeper may block the downloaded binary; remove the quarantine flag with `xattr -d com.apple.quarantine forgejo-runner-darwin-arm64`.
 
 ## Relevant Resources
 
