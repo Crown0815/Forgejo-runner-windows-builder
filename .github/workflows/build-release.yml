@@ -1,6 +1,7 @@
 # This workflow:
-#  - builds and uploads a binary artifact for each Windows architecture
+#  - builds and uploads a binary artifact for each Windows architecture and for macOS arm64
 #  - tests the runner on Windows with a Forgejo server container running on Windows Subsystem for Linux (WSL)
+#  - tests the runner on macOS with a native Forgejo server
 #  - releases the binary artifacts as a GitHub release
 
 name: Build Release
@@ -37,18 +38,32 @@ on:
 
 jobs:
   build:
-    name: Build ${{ matrix.architecture }}
+    name: Build ${{ matrix.goos }} ${{ matrix.architecture }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - architecture: '386'
+          - goos: windows
+            architecture: '386'
             os: windows-latest
-          - architecture: amd64
+            extension: .exe
+          - goos: windows
+            architecture: amd64
             os: windows-latest
-          - architecture: arm64
+            extension: .exe
+          - goos: windows
+            architecture: arm64
             os: windows-11-arm
+            extension: .exe
+          - goos: darwin
+            architecture: arm64
+            os: macos-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      BINARY: forgejo-runner-${{ matrix.goos }}-${{ matrix.architecture }}${{ matrix.extension }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -70,20 +85,20 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Build for ${{ matrix.architecture }}
+      - name: Build for ${{ matrix.goos }} ${{ matrix.architecture }}
         run: |
-          $env:GOOS = 'windows'
+          $env:GOOS = '${{ matrix.goos }}'
           $env:GOARCH = '${{ matrix.architecture }}'
           # The Go module path carries the major version (e.g. .../runner/v13), derive it from the tag
           $major = ('${{ inputs.tag }}' -replace '^v', '').Split('.')[0]
           go build `
             -ldflags "-s -w -X code.forgejo.org/forgejo/runner/v$major/internal/pkg/ver.version=${{ inputs.tag }}" `
-            -o forgejo-runner-windows-${{ matrix.architecture }}.exe
+            -o $env:BINARY
 
       - name: Check Version Output
         if: inputs.goal != 'test-fork'
         run: |
-          $VERSION_OUTPUT = & .\forgejo-runner-windows-${{ matrix.architecture }}.exe --version
+          $VERSION_OUTPUT = & ./$env:BINARY --version
           if ($VERSION_OUTPUT -ne 'forgejo-runner version ${{ inputs.tag }}') {
             Write-Output "Version mismatch: got $VERSION_OUTPUT expected forgejo-runner version ${{ inputs.tag }}"
             exit 1
@@ -91,23 +106,21 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: forgejo-runner-windows-${{ matrix.architecture }}
-          path: forgejo-runner-windows-${{ matrix.architecture }}.exe
+          name: forgejo-runner-${{ matrix.goos }}-${{ matrix.architecture }}
+          path: ${{ env.BINARY }}
 
   test-runner:
-    name: Run Tests on Windows with Linux Forgejo Server
-    runs-on: windows-latest
+    name: Run Tests on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
     env:
       FORGEJO_ROOT_URL: 'http://localhost:3000/'
-      FORGEJO_ADMIN_USER: 'admin_user'
-      FORGEJO_ADMIN_PASSWORD: 'admin_password'
       FORGEJO_RUNNER_SECRET: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
-      MAX_WAIT_ITERATIONS: 30
-      DOCKER_HOST: npipe:////./pipe/podman-machine-default
-
     steps:
-      - name: Windows - Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           github-server-url: https://code.forgejo.org
           repository: ${{ inputs.goal == 'test-fork' && vars.TEST_FORK || 'forgejo/runner' }}
@@ -122,59 +135,24 @@ jobs:
         shell: bash
         run: if [ -d _builder/patches/${{ runner.os }} ]; then git apply --ignore-whitespace _builder/patches/${{ runner.os }}/*.patch; fi  # Windows may check out the patch or source with CRLF
 
-      - name: Install Podman
-        uses: redhat-actions/podman-install@v1.1.3
-        with:
-          podman-version-input: 'v6.1.3' # 6.2.1: machine init --now fails with "already running"
-
-      - name: WSL - Start Forgejo Server
-        run: |
-          docker run -d --name forgejo `
-            -p 3000:3000 `
-            -e USER_UID=1000 `
-            -e USER_GID=1000 `
-            -e FORGEJO__security__INSTALL_LOCK=true `
-            -e FORGEJO__server__DOMAIN=localhost `
-            -e FORGEJO__server__ROOT_URL=${{ env.FORGEJO_ROOT_URL }} `
-            codeberg.org/forgejo/forgejo:11.0-rootless
-
-      - name: Windows - Set up Go
+      - name: Set up Go
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
-      - name: Windows - Install dependencies
+      - name: Install dependencies
         run: |-
           go mod download
           go install gotest.tools/gotestsum@v1.13.0
 
-      - name: WSL - Register Runner on Forgejo Server
-        # Starting the Forgejo server takes some time.
-        # That time used to install go.
-        run: |
-          docker exec forgejo forgejo admin user create --admin --username ${{ env.FORGEJO_ADMIN_USER }} --password ${{ env.FORGEJO_ADMIN_PASSWORD }} --email root@example.com
-          docker exec forgejo forgejo forgejo-cli actions register --labels docker --name therunner --secret ${{ env.FORGEJO_RUNNER_SECRET }}
+      - name: Set up
+        uses: ./_builder/ci/setup
+        with:
+          tests: runner
 
-      - name: Windows - Connect to Forgejo server
-        run: |
-          $configFileContent = @"
-          log:
-            level: debug
-          runner:
-            labels:
-              - windows:host
-              - docker:docker://node:20
-          "@
-          Set-Content -Path temporaryConfig.yml -Value $configFileContent
-
-          # Register the runner
-          go run main.go create-runner-file --config temporaryConfig.yml --instance ${{ env.FORGEJO_ROOT_URL }} --secret ${{ env.FORGEJO_RUNNER_SECRET }} --name "windows-test-runner"
-
-      - name: Windows - Run tests
+      - name: Run tests
         run: gotestsum --jsonfile test-results.json --format pkgname -- -v ./internal/... -args -features "-"
         env:
-          TEMP: ${{ runner.temp }}  # Shorter temp path reduces the chance of exceeding Windows MAX_PATH
-          TMP: ${{ runner.temp }}
           FORGEJO_URL: ${{ env.FORGEJO_ROOT_URL }}
           FORGEJO_RUNNER_SECRET: ${{ env.FORGEJO_RUNNER_SECRET }}
           FORGEJO_RUNNER_HEX_SECRET: ${{ env.FORGEJO_RUNNER_SECRET }}
@@ -183,17 +161,19 @@ jobs:
         uses: dorny/test-reporter@v2.6.0
         if: ${{ !cancelled() }}
         with:
-          name: Runner Tests
+          name: Runner Tests ${{ runner.os }}
           path: test-results.json
           reporter: golang-json
 
   test-act:
-    name: Run Act Tests on Windows
-    runs-on: windows-latest
-
+    name: Run Act Tests on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
     steps:
-      - name: Windows - Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           github-server-url: https://code.forgejo.org
           repository: ${{ inputs.goal == 'test-fork' && vars.TEST_FORK || 'forgejo/runner' }}
@@ -208,34 +188,31 @@ jobs:
         shell: bash
         run: if [ -d _builder/patches/${{ runner.os }} ]; then git apply --ignore-whitespace _builder/patches/${{ runner.os }}/*.patch; fi  # Windows may check out the patch or source with CRLF
 
-      - name: Install Podman
-        uses: redhat-actions/podman-install@v1.1.3
+      - name: Set up
+        uses: ./_builder/ci/setup
         with:
-          podman-version-input: 'v6.1.3'
+          tests: act
 
-      - name: Windows - Set up Go
+      - name: Set up Go
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
-      - name: Windows - Install dependencies
+      - name: Install dependencies
         run: |-
           go mod download
           go install gotest.tools/gotestsum@v1.13.0
 
-      - name: Windows - Run tests
+      - name: Run tests
         run: gotestsum --jsonfile test-results.json --format pkgname -- -v ./act/... -args -features "-"
         env:
-          TEMP: ${{ runner.temp }}  # Shorter temp path reduces the chance of exceeding Windows MAX_PATH
-          TMP: ${{ runner.temp }}
           ACT_REPOSITORY: ${{ inputs.goal == 'test-fork' && vars.TEST_FORK || 'forgejo/runner' }}  # Needed for TestRunContext_GetBindsAndMounts test case
-          DOCKER_HOST: npipe:////./pipe/podman-machine-default
 
       - name: Report test results
         uses: dorny/test-reporter@v2.6.0
         if: ${{ !cancelled() }}
         with:
-          name: Act Tests
+          name: Act Tests ${{ runner.os }}
           path: test-results.json
           reporter: golang-json
 
@@ -254,7 +231,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag }}
-          files: forgejo-runner-windows-*/forgejo-runner-windows-*.exe
+          files: forgejo-runner-*/forgejo-runner-*
           draft: ${{ needs.test-runner.result != 'success' || needs.test-act.result != 'success' || inputs.goal != 'release' }}
           prerelease: ${{ contains(inputs.tag, 'beta') || contains(inputs.tag, 'alpha') }}
           fail_on_unmatched_files: true
