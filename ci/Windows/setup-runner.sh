@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-echo "DOCKER_HOST=npipe:////./pipe/podman-machine-default" >> "$GITHUB_ENV"
-echo "TEMP=${RUNNER_TEMP}" >> "$GITHUB_ENV"  # Shorter temp path reduces the chance of exceeding Windows MAX_PATH
-echo "TMP=${RUNNER_TEMP}" >> "$GITHUB_ENV"
-export DOCKER_HOST=npipe:////./pipe/podman-machine-default
+source "$(dirname "$0")/setup-act.sh"
 
 docker run -d --name forgejo \
   -p 3000:3000 \

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/setup-act.sh"
 brew install forgejo  # GitHub's arm64 macOS runners lack nested virtualization, so the server runs natively
 work="$RUNNER_TEMP/forgejo"
 mkdir -p "$work/custom/conf"
