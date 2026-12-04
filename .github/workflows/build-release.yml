@@ -236,7 +236,7 @@ jobs:
           prerelease: ${{ contains(inputs.tag, 'beta') || contains(inputs.tag, 'alpha') }}
           fail_on_unmatched_files: true
           body: |
-            See [original release notes](https://code.forgejo.org/forgejo/runner/releases/tag/${{ inputs.tag }}).
+            See [original release notes](https://code.forgejo.org/forgejo/runner/releases/tag/${{ inputs.tag }}) and [original license](https://code.forgejo.org/forgejo/runner/src/tag/${{ inputs.tag }}/LICENSE).
             
             Forgejo runner:
             - [Source Code (zip)](https://code.forgejo.org/forgejo/runner/archive/${{ inputs.tag }}.zip)

@@ -36,6 +36,7 @@ It fetches workflows from the Forgejo server, executes steps defined in YAML fil
 
 This repository provides **pre-compiled Windows and macOS binaries** of the Forgejo Runner, simplifying setup for Windows and macOS users.
 It is a build of the official [Forgejo Runner source code](https://code.forgejo.org/forgejo/runner) repository, with **no modifications of the source tree**.
+Since v11, the Forgejo Runner and therefore these binaries are licensed under [GPLv3+](https://code.forgejo.org/forgejo/runner/src/branch/main/LICENSE); the build scripts in this repository remain under their [own license](LICENSE).
 
 ### Key Features of the Forgejo Runner
 - **Scalability**: Multiple runners can be registered to a single Forgejo instance for distributed execution.
