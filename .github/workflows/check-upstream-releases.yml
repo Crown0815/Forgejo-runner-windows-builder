@@ -18,12 +18,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          latest=$(gh release list -R "$GITHUB_REPOSITORY" --json tagName --limit 100 --jq '.[].tagName' | sort -V | tail -n1)
+          ours=$(gh release list -R "$GITHUB_REPOSITORY" --json tagName --limit 100 --jq '.[].tagName')
+          latest=$(printf '%s\n' "$ours" | sort -V | tail -n1)
           tags=$(
             curl -fsSL 'https://code.forgejo.org/api/v1/repos/forgejo/runner/releases?limit=50' \
               | jq -r '.[] | select(.prerelease == false) | .tag_name' \
               | sort -V \
-              | awk -v latest="$latest" '$0 == latest { seen = 1; next } seen { print }' \
+              | while read -r tag; do
+                  if grep -qxF "$tag" <<< "$ours"; then continue; fi  # already released
+                  major=${tag%%.*}
+                  # compare with our highest release of the same major, or our overall highest if we have none
+                  reference=$(printf '%s\n' "$ours" | grep "^$major\." | sort -V | tail -n1 || true)
+                  if [ -z "$reference" ]; then reference=$latest; fi
+                  if [ "$(printf '%s\n%s\n' "$reference" "$tag" | sort -V | tail -n1)" = "$tag" ]; then echo "$tag"; fi
+                done \
               | jq -R -s -c 'split("\n") | map(select(length > 0))'
           )
           echo "tags=$tags" >>"$GITHUB_OUTPUT"
