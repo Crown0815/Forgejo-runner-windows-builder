@@ -227,10 +227,24 @@ jobs:
         with:
           path: .
 
+      - name: Check if tag is the highest version
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          highest=$(gh release list -R "$GITHUB_REPOSITORY" --json tagName --limit 100 --jq '.[].tagName' | sort -V | tail -n1)
+          if [ "$(printf '%s\n%s\n' "$highest" "$TAG" | sort -V | tail -n1)" = "$TAG" ]; then
+            echo "make_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"  # backport, keep the current latest release
+          fi
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag }}
+          make_latest: ${{ steps.latest.outputs.make_latest }}
           files: forgejo-runner-*/forgejo-runner-*
           draft: ${{ needs.test-runner.result != 'success' || needs.test-act.result != 'success' || inputs.goal != 'release' }}
           prerelease: ${{ contains(inputs.tag, 'beta') || contains(inputs.tag, 'alpha') }}
